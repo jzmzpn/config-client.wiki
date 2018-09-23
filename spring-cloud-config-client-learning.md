@@ -1,6 +1,6 @@
 Welcome to the config-client wiki!
 
-    因为spring cloud config的服务端和客户端比较简单，分析后比较容易模仿
+# spring cloud config的服务端和客户端比较简单，分析后比较容易模仿
 
 
 自定义客户端配置中心请求
