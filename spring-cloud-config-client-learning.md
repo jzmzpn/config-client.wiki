@@ -221,6 +221,55 @@ spring cloud config 客户端实现时需要通过以下配置去定义spring cl
             ... 代码省略 ...
         }
 
-代码中显示，spring cloud config client就是通过RestTemplate去请求config server的服务器端获取对应的配置信息的
+代码中显示，spring cloud config client就是通过RestTemplate去请求config server的服务器端获取对应的配置信息的，然后用Environment接收数据
 
 2.自定义
+结合文档和spring cloud config client代码的实现，通过自定义spring cloud config client加深自己的印象，这个程序中的代码是以redis作为配置中心
+1). 自定义抽象类`AbstractCustomConfigServerLocator`实现`PropertySourceLocator`接口，然后子类通过实现getMap()方法返回参数信息
+2). 添加`RedisCustomConfigServerLocator`类，继承抽象类`AbstractCustomConfigServerLocator`，并且添加了@Profile("redis")的注解，也就是说，当`spring.profiles.active=redis`时，该Configuration才会生效，在使用时，我们可以根据自己的需要去添加数据源，并且通过`spring.profiles.active`去指定
+
+    @Profile("redis")
+    @Configuration
+    public class RedisCustomConfigServerLocator extends AbstractCustomConfigServerLocator {
+
+        @Override
+        public Map<String, String> getMap() {
+            Environment environment = getEnvironment();
+            String applicationName = this.getApplicationName();
+
+            String profile = this.getProfile();
+
+            String label = this.getLabel();
+            String redisHost = environment.getProperty("redis.host") == null ? "127.0.0.1" : environment.getProperty("redis.host");
+            int port = environment.getProperty("redis.host") == null ? 6379 : Integer.parseInt(environment.getProperty("redis.host"));
+            Jedis jedis = new Jedis(redisHost, port);
+            try {
+                String key = applicationName + "-" + profile + "-" + label;
+                Map<String, String> properties = jedis.hgetAll(key);
+                if (!properties.isEmpty()) {
+                    return properties;
+                }
+            } catch (Exception e) {
+                e.printStackTrace();
+            } finally {
+                jedis.close();
+            }
+            return new HashMap<>();
+        }
+    }
+
+3). 添加resources/META-INF/spring.factories，将对应的`PropertySourceLocator`实现类注册到spring中
+    org.springframework.cloud.bootstrap.BootstrapConfiguration = com.config.config.JdbcCustomConfigServerLocator,com.config.config.RedisCustomConfigServerLocator
+
+4). 检验结果
+通过redis的命令添加对应的配置信息：`hmset config-client-1-dev-master password config`；
+
+输出结果：
+
+    public static void main(String[] args) {
+        ConfigurableApplicationContext run = SpringApplication.run(ClientApplication.class, args);
+        Object password = run.getEnvironment().getProperty("password");
+        System.out.println(password);
+    }
+
+
